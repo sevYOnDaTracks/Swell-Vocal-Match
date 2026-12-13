@@ -1,4 +1,4 @@
-# Swell Vocal Match — 0.1.0 prototype
+# Swell Vocal Match — 0.2.0 prototype
 
 EQ et compression 3 bandes pour la voix, avec profils, analyse automatique, réduction
 dynamique des résonances et de-esser. VST3, AU et Standalone, Windows et Mac universel.

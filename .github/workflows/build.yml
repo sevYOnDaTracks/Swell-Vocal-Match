@@ -18,24 +18,36 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - run: cmake --build build --config Release --parallel 3
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check static MSVC runtime (no VCRUNTIME/MSVCP dependency)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1).FullName
+          $bins = @(Get-ChildItem build -Recurse -File -Include *.vst3,*.exe | Where-Object { $_.FullName -match '_artefacts' -and ($_.Extension -eq '.exe' -or $_.FullName -match 'x86_64-win') })
+          if ($bins.Count -eq 0) { throw "No built plugin binary found" }
+          foreach ($b in $bins) {
+            $deps = & $dumpbin /dependents $b.FullName
+            Write-Output "== $($b.FullName)"; $deps | Select-String '\.dll' | Write-Output
+            if ($deps -match 'VCRUNTIME|MSVCP|api-ms-win-crt') { throw "$($b.Name) depends on the MSVC runtime DLLs" }
+          }
       - name: Sign and package macOS bundles
         if: runner.os == 'macOS'
         run: |
           mkdir -p package
           cd build/SwellVocalMatch_artefacts/Release
-          for bundle in "AU/Swell Vocal Match.component" "VST3/Swell Vocal Match.vst3" "Standalone/Swell Vocal Match.app"; do
+          for bundle in "AU/Swell Vocal Match.component" "VST3/Swell Vocal Match.vst3"; do
             codesign --force --deep -s - "$bundle"
             codesign --verify --deep --strict "$bundle"
           done
           ditto -c -k --keepParent VST3 ../../../package/Swell-Vocal-Match-macOS-VST3.zip
           ditto -c -k --keepParent AU ../../../package/Swell-Vocal-Match-macOS-AU.zip
-          ditto -c -k --keepParent Standalone ../../../package/Swell-Vocal-Match-macOS-Standalone.zip
       - name: Package Windows binaries
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path package -Force
-          Compress-Archive -Path 'build/SwellVocalMatch_artefacts/Release/VST3/*.vst3', 'build/SwellVocalMatch_artefacts/Release/Standalone/*.exe' -DestinationPath 'package/Swell-Vocal-Match-Windows.zip'
+          Compress-Archive -Path 'build/SwellVocalMatch_artefacts/Release/VST3/*.vst3' -DestinationPath 'package/Swell-Vocal-Match-Windows.zip'
       - uses: actions/upload-artifact@v4
         with:
           name: Swell-Vocal-Match-${{ runner.os }}
