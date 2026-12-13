@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SwellVocalMatch VERSION 0.1.0 LANGUAGES C CXX)
+project(SwellVocalMatch VERSION 0.2.0 LANGUAGES C CXX)
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
@@ -29,7 +29,7 @@ juce_add_plugin(SwellVocalMatch
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
   MICROPHONE_PERMISSION_ENABLED TRUE
-  MICROPHONE_PERMISSION_TEXT "Swell Vocal Match écoute ta voix pour la traiter et l'analyser."
+  MICROPHONE_PERMISSION_TEXT "Swell Vocal Match listens to your voice to process and analyse it."
   COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_add_binary_data(VocalMatchAssets SOURCES swell-mark.png)
 target_sources(SwellVocalMatch PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Licence/SwellLicence.cpp)

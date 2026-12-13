@@ -26,30 +26,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout VocalMatchProcessor::layout(
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout l;
     StringArray voices, names;
-    for (const auto& v : vm::voiceTypes()) voices.add(String::fromUTF8(v.name));
+    voices = swell::tr({ { "Low", "Grave", "Grave" }, { "Mid", "Médium", "Media" }, { "High", "Aiguë", "Aguda" } });
     for (const auto& p : vm::profiles()) names.add(String::fromUTF8(p.name));
     auto percent = [](float v, int) { return String(roundToInt(v)) + " %"; };
-    auto decibels = [](float v, int) { return (v > 0 ? "+" : "") + String(v, 1).replaceCharacter('.', ',') + " dB"; };
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::voiceType, 1 }, "Type de voix", voices, 1));
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::profile, 1 }, "Profil", names, 0));
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::intensity, 1 }, String::fromUTF8("Intensité"),
+    // Virgule décimale en français et en espagnol, point en anglais.
+    auto decibels = [](float v, int) { return (v > 0 ? "+" : "") + String(v, 1).replaceCharacter('.', swell::language() == swell::Lang::en ? '.' : ',') + " dB"; };
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::voiceType, 1 }, swell::tr("Voice Type", "Type de voix", "Tipo de voz"), voices, 1));
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::profile, 1 }, swell::tr("Profile", "Profil", "Perfil"), names, 0));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::intensity, 1 }, swell::tr("Intensity", "Intensité", "Intensidad"),
                                                 NormalisableRange<float>(0, 100, 1), 50.0f,
                                                 AudioParameterFloatAttributes().withStringFromValueFunction(percent)));
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::resonance, 1 }, String::fromUTF8("Résonances"),
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::resonance, 1 }, swell::tr("Resonances", "Résonances", "Resonancias"),
                                                 NormalisableRange<float>(0, 100, 1), 50.0f,
                                                 AudioParameterFloatAttributes().withStringFromValueFunction(percent)));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::deEss, 1 }, "De-esser", NormalisableRange<float>(0, 100, 1), 30.0f,
                                                 AudioParameterFloatAttributes().withStringFromValueFunction(percent)));
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::output, 1 }, "Sortie", NormalisableRange<float>(-12, 12, 0.5f), 0.0f,
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::output, 1 }, swell::tr("Output", "Sortie", "Salida"), NormalisableRange<float>(-12, 12, 0.5f), 0.0f,
                                                 AudioParameterFloatAttributes().withStringFromValueFunction(decibels)));
-    l.add(std::make_unique<AudioParameterBool>(ParameterID { ids::autoGain, 1 }, "Volume auto", true));
+    l.add(std::make_unique<AudioParameterBool>(ParameterID { ids::autoGain, 1 }, swell::tr("Auto Gain", "Volume auto", "Volumen auto"), true));
     l.add(std::make_unique<AudioParameterBool>(ParameterID { ids::bypass, 1 }, "Bypass", false));
-    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::solo, 1 }, String::fromUTF8("Écoute"),
-                                                 StringArray { "Son complet", "Corps", String::fromUTF8("Présence"), "Air",
-                                                               String::fromUTF8("Retiré") }, 0));
-    const char* bandNames[] { "Corps", "Bas-médium", "Présence", "Air" };
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID { ids::solo, 1 }, swell::tr("Listen", "Écoute", "Escucha"),
+                                                 swell::tr({ { "Full Sound", "Son complet", "Sonido completo" }, { "Body", "Corps", "Cuerpo" },
+                                                             { "Presence", "Présence", "Presencia" }, { "Air", "Air", "Aire" },
+                                                             { "Removed", "Retiré", "Eliminado" } }), 0));
+    const auto bandNames = swell::tr({ { "Body", "Corps", "Cuerpo" }, { "Low-Mids", "Bas-médium", "Medio-grave" },
+                                       { "Presence", "Présence", "Presencia" }, { "Air", "Air", "Aire" } });
     for (int b = 0; b < vm::numBands; ++b)
-        l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::manual(b), 1 }, String::fromUTF8(bandNames[b]),
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID { ids::manual(b), 1 }, bandNames[b],
                                                     NormalisableRange<float>(-6, 6, 0.5f), 0.0f,
                                                     AudioParameterFloatAttributes().withStringFromValueFunction(decibels)));
     return l;

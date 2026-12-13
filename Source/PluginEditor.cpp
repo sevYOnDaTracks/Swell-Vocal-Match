@@ -5,20 +5,36 @@ namespace
 {
 juce::String fr(const char* text) { return juce::String::fromUTF8(text); }
 
+// Virgule décimale en français et en espagnol, point en anglais.
+juce::juce_wchar decimalSeparator() { return swell::language() == swell::Lang::en ? '.' : ','; }
+
 juce::String formatDb(float v)
 {
     const auto sign = v > 0.05f ? "+" : v < -0.05f ? fr("−") : juce::String();
-    return sign + juce::String(std::abs(v), 1).replaceCharacter('.', ',') + " dB";
+    return sign + juce::String(std::abs(v), 1).replaceCharacter('.', decimalSeparator()) + " dB";
 }
 
 juce::String formatHz(float hz)
 {
     if (hz < 1000) return juce::String(juce::roundToInt(hz / 10) * 10) + " Hz";
-    return juce::String(hz / 1000.0f, 1).replaceCharacter('.', ',') + " kHz";
+    return juce::String(hz / 1000.0f, 1).replaceCharacter('.', decimalSeparator()) + " kHz";
 }
 
 constexpr float zoneEdges[] { 80.0f, 400.0f, 5000.0f, 20000.0f };
-const char* zoneNames[] { "CORPS", "PRÉSENCE", "AIR" };
+juce::String zoneName(int z)
+{
+    static const auto names = swell::tr({ { "BODY", "CORPS", "CUERPO" }, { "PRESENCE", "PRÉSENCE", "PRESENCIA" }, { "AIR", "AIR", "AIRE" } });
+    return names[z];
+}
+
+juce::String profileDescription(int p)
+{
+    static const auto d = swell::tr({ { "Sitting on the low end", "Posé sur les basses", "Asentado en los graves" },
+                                      { "Dense, for Auto-Tune", "Dense, pour l'Auto-Tune", "Denso, para Auto-Tune" },
+                                      { "Powerful and upfront", "Puissant et en avant", "Potente y al frente" },
+                                      { "Clean and very present", "Net et très présent", "Nítido y muy presente" } });
+    return d[juce::jlimit(0, d.size() - 1, p)];
+}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -244,13 +260,14 @@ void GraphView::paint(juce::Graphics& g)
     // Legend.
     g.setFont(juce::FontOptions(12.0f));
     float lx = p.getX() + 12;
-    const std::tuple<juce::Colour, const char*, float> legend[] { { colours::muted, "Voix d'entrée", 1 }, { colours::blue, "Après traitement", 2 },
-                                                                  { colours::accent, "Correction", 3 } };
+    const std::tuple<juce::Colour, juce::String, float> legend[] { { colours::muted, swell::tr("Input voice", "Voix d'entrée", "Voz de entrada"), 1 },
+                                                                   { colours::blue, swell::tr("After processing", "Après traitement", "Tras el procesado"), 2 },
+                                                                   { colours::accent, swell::tr("Correction", "Correction", "Corrección"), 3 } };
     for (const auto& [colour, text, thickness] : legend)
     {
         g.setColour(colour); g.fillRect(lx, p.getY() + 9, 14.0f, thickness);
         g.setColour(colours::soft);
-        const auto label = fr(text);
+        const auto label = text;
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), label);
         g.drawText(label, juce::Rectangle<float>(lx + 20, p.getY() + 2, width + 4, 16), juce::Justification::centredLeft);
         lx += 20 + width + 18;
@@ -267,12 +284,12 @@ void GraphView::paint(juce::Graphics& g)
     // Findings box.
     if (s.analyzed && on && !editor.processor.isAnalysing())
     {
-        const auto lines = vm::describe(editor.processor.analysisResult());
+        const auto lines = vm::describe(editor.processor.analysisResult(), int(swell::language()));
         const auto box = juce::Rectangle<float>(float(getWidth()) - 230, 12, 216, 34.0f + 18.0f * float(lines.size()));
         g.setColour(colours::background); g.fillRoundedRectangle(box, 9);
         g.setColour(colours::line); g.drawRoundedRectangle(box, 9, 1);
         g.setColour(colours::accent); g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-        g.drawText("Analyse de ta voix", box.reduced(12, 8).withHeight(16), juce::Justification::centredLeft);
+        g.drawText(swell::tr("Your voice analysis", "Analyse de ta voix", "Análisis de tu voz"), box.reduced(12, 8).withHeight(16), juce::Justification::centredLeft);
         g.setColour(colours::text); g.setFont(juce::FontOptions(12.0f));
         for (size_t i = 0; i < lines.size(); ++i)
             g.drawText(fr("• ") + juce::String::fromUTF8(lines[i].c_str()), juce::Rectangle<float>(box.getX() + 12, box.getY() + 28 + 18.0f * float(i), box.getWidth() - 20, 16),
@@ -325,7 +342,8 @@ VocalMatchEditor::VocalMatchEditor(VocalMatchProcessor& p)
     autoGain.setClickingTogglesState(true);
     autoGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.state, ids::autoGain, autoGain);
 
-    listenRemoved.setButtonText(fr("Écouter le retiré"));
+    autoGain.setButtonText(swell::tr("Auto gain", "Volume auto", "Volumen auto"));
+    listenRemoved.setButtonText(swell::tr("Hear removed", "Écouter le retiré", "Oír lo eliminado"));
     setupToggle(listenRemoved, colours::panel);
     listenRemoved.onClick = [this] { setChoice(ids::solo, settings.solo == 4 ? 0 : 4); };
 
@@ -334,14 +352,14 @@ VocalMatchEditor::VocalMatchEditor(VocalMatchProcessor& p)
     bypass.setClickingTogglesState(true);
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.state, ids::bypass, bypass);
 
-    advancedButton.setButtonText(fr("Réglages avancés"));
+    advancedButton.setButtonText(swell::tr("Advanced settings", "Réglages avancés", "Ajustes avanzados"));
     setupToggle(advancedButton, colours::line);
     advancedButton.onClick = [this] { advanced = !advanced; resized(); repaint(); };
 
     for (int v = 0; v < 3; ++v)
     {
         auto& b = voiceButtons[size_t(v)];
-        b.setButtonText(fr(vm::voiceTypes()[size_t(v)].name));
+        b.setButtonText(swell::tr({ { "Low", "Grave", "Grave" }, { "Mid", "Médium", "Media" }, { "High", "Aiguë", "Aguda" } })[v]);
         setupToggle(b, colours::text);
         b.setColour(juce::TextButton::textColourOnId, colours::background);
         b.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
@@ -354,8 +372,9 @@ VocalMatchEditor::VocalMatchEditor(VocalMatchProcessor& p)
     for (int z = 0; z < 3; ++z)
     {
         auto& b = zoneButtons[size_t(z)];
-        b.setButtonText(fr(zoneNames[z]));
-        b.setTitle(fr("Écouter la zone ") + fr(zoneNames[z]).toLowerCase() + fr(" seule"));
+        b.setButtonText(zoneName(z));
+        b.setTitle(swell::tr("Solo the ", "Écouter la zone ", "Escuchar solo la zona ") + zoneName(z).toLowerCase()
+                   + swell::tr(" zone", " seule", ""));
         b.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
         b.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
         b.setColour(juce::TextButton::textColourOffId, colours::text);
@@ -368,7 +387,7 @@ VocalMatchEditor::VocalMatchEditor(VocalMatchProcessor& p)
     }
 
     for (int i = 0; i < 4; ++i) profileBox.addItem(fr(vm::profiles()[size_t(i)].name), i + 1);
-    profileBox.setTitle("Profil");
+    profileBox.setTitle(swell::tr("Profile", "Profil", "Perfil"));
     addAndMakeVisible(profileBox);
     profileAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state, ids::profile, profileBox);
 
@@ -379,7 +398,7 @@ VocalMatchEditor::VocalMatchEditor(VocalMatchProcessor& p)
     analyse.onClick = [this] { processor.startAnalysis(); };
     addAndMakeVisible(analyse);
 
-    reference.setButtonText(fr("Charger une référence · V2"));
+    reference.setButtonText(swell::tr("Load a reference · V2", "Charger une référence · V2", "Cargar una referencia · V2"));
     reference.setEnabled(false);
     reference.getProperties().set("dashed", true);
     reference.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
@@ -508,9 +527,10 @@ void VocalMatchEditor::timerCallback()
     autoGain.setColour(juce::TextButton::textColourOnId, colours::blue);
 
     analyse.setEnabled(!processor.isAnalysing());
-    analyse.setButtonText(processor.isRecording() ? fr("Analyse… ") + juce::String(juce::roundToInt(progress * 100)) + " %"
-                          : processor.isAnalysing() ? fr("Calcul…")
-                          : settings.analyzed ? fr("Relancer l’analyse") : fr("Analyser ma voix"));
+    analyse.setButtonText(processor.isRecording() ? swell::tr("Analysing… ", "Analyse… ", "Analizando… ") + juce::String(juce::roundToInt(progress * 100)) + " %"
+                          : processor.isAnalysing() ? swell::tr("Computing…", "Calcul…", "Calculando…")
+                          : settings.analyzed ? swell::tr("Analyse again", "Relancer l’analyse", "Repetir el análisis")
+                                              : swell::tr("Analyse my voice", "Analyser ma voix", "Analizar mi voz"));
     graph.repaint();
     repaint(juce::Rectangle<int>(0, 66, getWidth(), 112));
     repaint(juce::Rectangle<int>(0, 520, getWidth(), getHeight() - 520));
@@ -519,13 +539,28 @@ void VocalMatchEditor::timerCallback()
 juce::String VocalMatchEditor::statusText() const
 {
     const bool bypassed = processor.state.getRawParameterValue(ids::bypass)->load() > 0.5f;
-    if (processor.isRecording()) return fr("Analyse : chante ou lance ta piste voix. Seuls les passages avec du son sont comptés.");
-    if (processor.isAnalysing()) return fr("Calcul de l’analyse…");
-    if (bypassed) return fr("Bypass actif : le son passe sans traitement.");
-    if (settings.solo == 4) return fr("Écoute du retiré : si tu y entends le cœur de la voix, baisse Résonances.");
-    if (settings.solo >= 1) return fr("Écoute solo : ") + fr(zoneNames[settings.solo - 1]) + fr(". Reclique pour revenir au son complet.");
-    if (settings.analyzed) return fr("Réglages proposés à partir de ta voix. Dose-les avec Intensité.");
-    return fr("Choisis ton type de voix et ton profil, puis lance l’analyse.");
+    if (processor.isRecording())
+        return swell::tr("Analysing: sing or play your vocal track. Only the parts with sound are counted.",
+                         "Analyse : chante ou lance ta piste voix. Seuls les passages avec du son sont comptés.",
+                         "Analizando: canta o reproduce tu pista de voz. Solo cuentan los pasajes con sonido.");
+    if (processor.isAnalysing()) return swell::tr("Computing the analysis…", "Calcul de l’analyse…", "Calculando el análisis…");
+    if (bypassed) return swell::tr("Bypass on: the sound passes through unprocessed.", "Bypass actif : le son passe sans traitement.",
+                                   "Bypass activo: el sonido pasa sin procesar.");
+    if (settings.solo == 4)
+        return swell::tr("Hearing what's removed: if you hear the core of the voice, lower Resonances.",
+                         "Écoute du retiré : si tu y entends le cœur de la voix, baisse Résonances.",
+                         "Escuchando lo eliminado: si oyes el núcleo de la voz, baja Resonancias.");
+    if (settings.solo >= 1)
+        return swell::tr("Solo: ", "Écoute solo : ", "Solo: ") + zoneName(settings.solo - 1)
+               + swell::tr(". Click again to return to the full sound.", ". Reclique pour revenir au son complet.",
+                           ". Vuelve a pulsar para volver al sonido completo.");
+    if (settings.analyzed)
+        return swell::tr("Settings suggested from your voice. Dial them in with Intensity.",
+                         "Réglages proposés à partir de ta voix. Dose-les avec Intensité.",
+                         "Ajustes sugeridos a partir de tu voz. Dosifícalos con Intensidad.");
+    return swell::tr("Pick your voice type and profile, then run the analysis.",
+                     "Choisis ton type de voix et ton profil, puis lance l’analyse.",
+                     "Elige tu tipo de voz y tu perfil, y lanza el análisis.");
 }
 
 void VocalMatchEditor::paint(juce::Graphics& g)
@@ -548,9 +583,9 @@ void VocalMatchEditor::paint(juce::Graphics& g)
     // Labels and panels of the control row.
     g.setFont(juce::FontOptions(12.0f));
     g.setColour(colours::muted);
-    g.drawText("TYPE DE VOIX", 18, 80, 236, 20, juce::Justification::centredLeft);
-    g.drawText("PROFIL", 272, 80, 120, 20, juce::Justification::centredLeft);
-    g.drawText(fr(vm::profiles()[size_t(juce::jlimit(0, 3, settings.profile))].description), 392, 80, 180, 20, juce::Justification::centredRight);
+    g.drawText(swell::tr("VOICE TYPE", "TYPE DE VOIX", "TIPO DE VOZ"), 18, 80, 236, 20, juce::Justification::centredLeft);
+    g.drawText(swell::tr("PROFILE", "PROFIL", "PERFIL"), 272, 80, 120, 20, juce::Justification::centredLeft);
+    g.drawText(profileDescription(settings.profile), 392, 80, 180, 20, juce::Justification::centredRight);
     g.setColour(colours::panel);
     g.fillRoundedRectangle(18, 104, 236, 54, 10);
     g.setColour(colours::line);
@@ -559,29 +594,30 @@ void VocalMatchEditor::paint(juce::Graphics& g)
     // Bottom panels.
     auto panel = [&](juce::Rectangle<float> r) { g.setColour(colours::panel); g.fillRoundedRectangle(r, 12); g.setColour(colours::line); g.drawRoundedRectangle(r.reduced(0.5f), 12, 1); };
     panel({ 18, 529, 500, 172 });
-    const char* knobTitles[] { "RÉSONANCES", "DE-ESSER (S)", "INTENSITÉ", "SORTIE" };
+    const auto knobTitles = swell::tr({ { "RESONANCES", "RÉSONANCES", "RESONANCIAS" }, { "DE-ESSER (S)", "DE-ESSER (S)", "DE-ESSER (S)" },
+                                        { "INTENSITY", "INTENSITÉ", "INTENSIDAD" }, { "OUTPUT", "SORTIE", "SALIDA" } });
     for (int k = 0; k < 4; ++k)
     {
         const float x = 532.0f + float(k) * 146.0f;
         panel({ x, 529, 132, 172 });
         g.setColour(colours::muted);
         g.setFont(juce::FontOptions(12.0f));
-        g.drawText(fr(knobTitles[k]), juce::Rectangle<float>(x, 545, 132, 16), juce::Justification::centred);
+        g.drawText(knobTitles[k], juce::Rectangle<float>(x, 545, 132, 16), juce::Justification::centred);
     }
 
     g.setFont(juce::FontOptions(12.0f));
     g.setColour(colours::muted);
     if (!advanced)
     {
-        g.drawText("COMPRESSION PAR BANDE", 36, 543, 300, 18, juce::Justification::centredLeft);
-        const char* names[] { "Corps", "Présence", "Air" };
+        g.drawText(swell::tr("MULTIBAND COMPRESSION", "COMPRESSION PAR BANDE", "COMPRESIÓN POR BANDA"), 36, 543, 300, 18, juce::Justification::centredLeft);
+        const auto names = swell::tr({ { "Body", "Corps", "Cuerpo" }, { "Presence", "Présence", "Presencia" }, { "Air", "Air", "Aire" } });
         const char* ranges[] { "80–400 Hz", "400 Hz–5 kHz", "5–20 kHz" };
         for (int b = 0; b < 3; ++b)
         {
             const int y = 573 + b * 38;
             const float reduction = processor.gainReductionDb(b);
             g.setColour(colours::text); g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-            g.drawText(fr(names[b]), 36, y, 80, 28, juce::Justification::centredLeft);
+            g.drawText(names[b], 36, y, 80, 28, juce::Justification::centredLeft);
             g.setColour(colours::muted); g.setFont(juce::FontOptions(11.0f));
             g.drawText(fr(ranges[b]), 112, y, 90, 28, juce::Justification::centredLeft);
             const auto track = juce::Rectangle<float>(210, float(y) + 9, 200, 10);
@@ -594,13 +630,14 @@ void VocalMatchEditor::paint(juce::Graphics& g)
     }
     else
     {
-        g.drawText("CORRECTION MANUELLE", 36, 543, 300, 18, juce::Justification::centredLeft);
-        const char* names[] { "Corps", "Bas-médium", "Présence", "Air" };
+        g.drawText(swell::tr("MANUAL CORRECTION", "CORRECTION MANUELLE", "CORRECCIÓN MANUAL"), 36, 543, 300, 18, juce::Justification::centredLeft);
+        const auto names = swell::tr({ { "Body", "Corps", "Cuerpo" }, { "Low-mids", "Bas-médium", "Medio-grave" },
+                                       { "Presence", "Présence", "Presencia" }, { "Air", "Air", "Aire" } });
         for (int b = 0; b < vm::numBands; ++b)
         {
             const int y = 566 + b * 32;
             g.setColour(colours::text); g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
-            g.drawText(fr(names[b]), 36, y, 100, 28, juce::Justification::centredLeft);
+            g.drawText(names[b], 36, y, 100, 28, juce::Justification::centredLeft);
             g.setFont(juce::FontOptions(13.0f));
             g.drawText(formatDb(float(manualSliders[size_t(b)].getValue())), 416, y, 86, 28, juce::Justification::centredRight);
         }

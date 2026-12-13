@@ -182,26 +182,27 @@ inline AnalysisResult analyse(const std::vector<float>& x, double rate, int voic
     return result;
 }
 
-/** Short findings shown after the analysis, in French. */
-inline std::vector<std::string> describe(const AnalysisResult& r)
+/** Short findings shown after the analysis (UTF-8). lang: 0 English, 1 French, 2 Spanish (as swell::Lang). */
+inline std::vector<std::string> describe(const AnalysisResult& r, int lang = 1)
 {
+    auto pick = [lang](const char* en, const char* fr, const char* es) { return std::string(lang == 1 ? fr : lang == 2 ? es : en); };
     std::vector<std::string> lines;
     if (!r.valid) return lines;
-    if (r.eq[0] <= -1) lines.push_back("Corps chargé");
-    if (r.eq[0] >= 1) lines.push_back("Corps léger");
-    if (r.eq[1] <= -1) lines.push_back("Bas-médium chargé");
-    if (r.eq[2] <= -1) lines.push_back("Présence trop forte");
-    if (r.eq[2] >= 1) lines.push_back("Présence en retrait");
-    if (r.eq[3] >= 1) lines.push_back("Manque d'air");
-    if (r.eq[3] <= -1) lines.push_back("Trop d'air");
+    if (r.eq[0] <= -1) lines.push_back(pick("Heavy body", "Corps chargé", "Cuerpo cargado"));
+    if (r.eq[0] >= 1) lines.push_back(pick("Thin body", "Corps léger", "Cuerpo ligero"));
+    if (r.eq[1] <= -1) lines.push_back(pick("Muddy low-mids", "Bas-médium chargé", "Medio-grave cargado"));
+    if (r.eq[2] <= -1) lines.push_back(pick("Presence too strong", "Présence trop forte", "Presencia demasiado fuerte"));
+    if (r.eq[2] >= 1) lines.push_back(pick("Presence set back", "Présence en retrait", "Presencia apagada"));
+    if (r.eq[3] >= 1) lines.push_back(pick("Lacks air", "Manque d'air", "Falta aire"));
+    if (r.eq[3] <= -1) lines.push_back(pick("Too much air", "Trop d'air", "Demasiado aire"));
     for (int m = 0; m < r.markerCount; ++m)
     {
         const float hz = r.markerHz[size_t(m)];
         std::string label = hz < 1000 ? std::to_string(int(std::round(hz / 10) * 10)) + " Hz"
-                                      : std::to_string(int(hz / 1000)) + "," + std::to_string(int(std::fmod(hz, 1000) / 100)) + " kHz";
-        lines.push_back("Résonance vers " + label);
+                                      : std::to_string(int(hz / 1000)) + (lang == 0 ? "." : ",") + std::to_string(int(std::fmod(hz, 1000) / 100)) + " kHz";
+        lines.push_back(pick("Resonance around ", "Résonance vers ", "Resonancia hacia ") + label);
     }
-    if (lines.empty()) lines.push_back("Voix équilibrée");
+    if (lines.empty()) lines.push_back(pick("Balanced voice", "Voix équilibrée", "Voz equilibrada"));
     return lines;
 }
 }
